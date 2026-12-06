@@ -1,7 +1,7 @@
 #!/bin/sh
 # Wraps the artifact-style index.html into a full document for static hosting.
 set -e
-mkdir -p dist && rm -rf dist/img && cp -R img dist/img
+mkdir -p dist && rm -rf dist/img dist/3d && cp -R img dist/img && cp -R 3d dist/3d
 {
   printf '%s\n' '<!doctype html>' '<html lang="en">' '<head>' '<meta charset="utf-8">' \
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' \

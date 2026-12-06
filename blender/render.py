@@ -15,6 +15,7 @@ ap.add_argument("--samples", type=int, default=256)
 ap.add_argument("--scale", type=int, default=100)
 ap.add_argument("--out", default="renders")
 ap.add_argument("--cpu", action="store_true")
+ap.add_argument("--export", default="")
 args = ap.parse_args(argv)
 
 def lin(hexs):
@@ -326,6 +327,24 @@ parent(parts, wroot)
 wroot.rotation_euler = (math.radians(90 - 9), 0, 0)
 wroot.scale = (1.12, 1.12, 1.12)
 wroot.location = (0, ND * 0.42, 5.0 + 3.05 * 1.12 + 0.2)
+
+if args.export:
+    # Web 3D model: the watch alone, upright, centred on the dial. Materials keep their names
+    # so the page can swap in tuned versions (crystal, sunburst dial, brushed case).
+    wroot.rotation_euler = (math.radians(90), 0, 0); wroot.scale = (1, 1, 1); wroot.location = (0, 0, 0)
+    bpy.ops.object.select_all(action="DESELECT")
+    texts = [o for o in parts if o.type == "FONT"]
+    for o in texts: o.select_set(True)
+    if texts:
+        bpy.context.view_layer.objects.active = texts[0]
+        bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in wroot.children: o.select_set(True)
+    wroot.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=args.export, export_format="GLB", use_selection=True, export_apply=True,
+                              export_cameras=False, export_lights=False, export_yup=True)
+    print("EXPORTED", args.export, flush=True)
+    sys.exit(0)
 
 print("S5", flush=True)
 for name in ("softbox", "rim"):

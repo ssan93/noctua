@@ -5,3 +5,4 @@ tools/node_modules/
 renders/test/
 logs/
 *.png
+models/

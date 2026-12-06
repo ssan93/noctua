@@ -10,6 +10,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "puppeteer-core": "^22.15.0"
   }
 }

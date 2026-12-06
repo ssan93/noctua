@@ -55,11 +55,19 @@ h1{font-size:clamp(38px,4.6vw,62px)}
 /* detail */
 .stage{position:fixed;inset:0;z-index:10;visibility:hidden;pointer-events:none}
 body.open .stage{visibility:visible;pointer-events:auto}
-body.open .gallery{opacity:0;filter:blur(6px);pointer-events:none}
+.gallery{transform-origin:0 0}
+.gallery.away{opacity:0;visibility:hidden;pointer-events:none}
+.gallery.zooming .niche:not(.target){opacity:0;transition:opacity .5s}
+.gallery.zooming .tag,.gallery.zooming .ref,.gallery.zooming~.dots{opacity:0;transition:opacity .3s}
+.gallery.zooming .target .pic img{filter:brightness(1)}
 body.open .intro{opacity:0;transform:translateY(16px);pointer-events:none}
-.big{position:absolute;right:max(10vw,24px);top:50%;height:min(84vh,1000px);aspect-ratio:1000/1640;transform:translateY(-50%);box-shadow:0 40px 90px -30px #000;background:#0b0b0c;overflow:hidden}
-.big img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s var(--ease)}
-.big img.off{opacity:0}
+.big{position:absolute;right:max(10vw,24px);top:50%;height:min(84vh,1000px);aspect-ratio:1000/1640;transform:translateY(-50%);box-shadow:0 40px 90px -30px #000;background:radial-gradient(70% 45% at 50% 42%,color-mix(in srgb,var(--accent) 16%,#121113),#070708 78%);overflow:hidden}
+.big img,.big canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s var(--ease)}
+.big[data-view=niche] #bigNiche,.big[data-view=macro] #bigMacro,.big[data-view=three].loading #bigNiche,.big[data-view=three]:not(.loading) canvas{opacity:1}
+.big canvas{touch-action:none;cursor:grab}
+.big canvas:active{cursor:grabbing}
+.hint3d{position:absolute;left:50%;top:14px;transform:translateX(-50%);margin:0;font-size:12px;color:var(--ink);background:rgb(12 12 13 / .66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
+.big:not([data-view=three]) .hint3d{display:none}
 .views{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;background:rgb(12 12 13 / .7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:99px;padding:4px}
 .views button{font-size:12px;white-space:nowrap;padding:0 14px;height:34px;border-radius:99px;color:var(--soft)}
 .views button[aria-pressed=true]{background:var(--ink);color:#0b0a09}
@@ -138,12 +146,15 @@ h2{font-size:clamp(44px,5vw,72px)}
 </section>
 
 <section class="stage" id="stage" aria-labelledby="dName">
-  <div class="big" id="big">
+  <div class="big" id="big" data-view="niche">
     <img id="bigNiche" src="img/ambre-niche.jpg" alt="Yellow gold watch with an amber sunburst dial on a brown leather strap">
-    <img id="bigMacro" class="off" src="img/ambre-macro.jpg" alt="Close-up of Ambre">
+    <img id="bigMacro" src="img/ambre-macro.jpg" alt="Close-up of Ambre">
+    <canvas id="gl" aria-label="The watch in 3D. Drag to turn it, scroll or pinch to zoom."></canvas>
+    <p class="hint3d" id="hint3d" hidden></p>
     <div class="views" role="group" aria-label="View">
-      <button id="vNiche" aria-pressed="true">Niche</button>
-      <button id="vMacro" aria-pressed="false">Close-up</button>
+      <button id="v-three" aria-pressed="false">3D</button>
+      <button id="v-niche" aria-pressed="true">Niche</button>
+      <button id="v-macro" aria-pressed="false">Close-up</button>
     </div>
   </div>
   <div class="panel">
@@ -164,22 +175,23 @@ h2{font-size:clamp(44px,5vw,72px)}
 <p class="credit">Concept site by 7web Consulting. Noctua is a fictional brand.</p>
 <div class="veil" id="veil">NOCTUA</div>
 
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
 {
 const WATCHES = [
-  {id:'ambre', name:'Ambre', accent:'#e0a45a', alt:'Yellow gold watch with an amber sunburst dial on a brown leather strap',
+  {id:'ambre', name:'Ambre', accent:'#e0a45a', dial:'#5a2f12', alt:'Yellow gold watch with an amber sunburst dial on a brown leather strap',
    desc:'A sunburst dial in warm amber under a yellow gold case, brushed by hand.',
    specs:[['Case','39 mm, 18k yellow gold'],['Movement','Calibre N.1, automatic'],['Reserve','72 hours'],['Water','50 m']], price:'€ 14 800'},
-  {id:'aurore', name:'Aurore', accent:'#f0a3b0', alt:'Rose gold watch with a salmon dial on a blush leather strap',
+  {id:'aurore', name:'Aurore', accent:'#f0a3b0', dial:'#e2ab9c', alt:'Rose gold watch with a salmon dial on a blush leather strap',
    desc:'A salmon dial and a slim rose gold case, made for first light.',
    specs:[['Case','36 mm, 18k rose gold'],['Movement','Calibre N.2, hand-wound'],['Reserve','60 hours'],['Water','30 m']], price:'€ 12 600'},
-  {id:'sauge', name:'Sauge', accent:'#a9cf9c', alt:'Steel watch with a sage green dial on a dark green leather strap',
+  {id:'sauge', name:'Sauge', accent:'#a9cf9c', dial:'#4f6e50', alt:'Steel watch with a sage green dial on a dark green leather strap',
    desc:'Sage green dial, steel case, a quiet everyday watch with a long reserve.',
    specs:[['Case','40 mm, steel'],['Movement','Calibre N.1, automatic'],['Reserve','72 hours'],['Water','100 m']], price:'€ 6 900'},
-  {id:'maree', name:'Marée', accent:'#7fb0ff', alt:'Titanium diver watch with a deep blue dial and blue bezel on a rubber strap',
+  {id:'maree', name:'Marée', accent:'#7fb0ff', dial:'#0b2a6e', alt:'Titanium diver watch with a deep blue dial and blue bezel on a rubber strap',
    desc:'A diver’s watch: one-way bezel, and markers that glow when the light goes out.',
    specs:[['Case','42 mm, titanium'],['Movement','Calibre N.3, automatic'],['Reserve','70 hours'],['Water','300 m']], price:'€ 8 400'},
-  {id:'opera', name:'Opéra', accent:'#ff7a93', alt:'Black ceramic watch with a garnet dial and gold hands on a black strap',
+  {id:'opera', name:'Opéra', accent:'#ff7a93', dial:'#4a0c1b', alt:'Black ceramic watch with a garnet dial and gold hands on a black strap',
    desc:'Black ceramic, a garnet dial and gold hands. The evening piece.',
    specs:[['Case','41 mm, black ceramic'],['Movement','Calibre N.1, automatic'],['Reserve','72 hours'],['Water','50 m']], price:'€ 11 200'}
 ];
@@ -216,19 +228,21 @@ niches.forEach((n,i)=>{
   const off = () => { n.classList.remove('on'); row.classList.remove('hovering'); };
   n.addEventListener('mouseenter', on); n.addEventListener('focus', on);
   n.addEventListener('mouseleave', off); n.addEventListener('blur', off);
-  n.addEventListener('click', () => open(i, n.querySelector('.pic')));
 });
 
 /* phone carousel: dots follow the swipe */
 const syncDots = () => { const i = Math.round(row.scrollLeft / Math.max(1,row.clientWidth)); dots.forEach((d,k)=>d.classList.toggle('on', k===i)); };
 row.addEventListener('scroll', syncDots, {passive:true}); syncDots();
 
-/* detail */
+/* detail: views (3D, niche photo, close-up photo) */
+const big = $('big'), gallery = $('gallery');
+const VIEWS = ['three','niche','macro'];
 function setView(v){
-  $('bigMacro').classList.toggle('off', v !== 'macro');
-  $('vNiche').setAttribute('aria-pressed', v==='niche'); $('vMacro').setAttribute('aria-pressed', v==='macro');
+  big.dataset.view = v;
+  VIEWS.forEach(k => $('v-'+k).setAttribute('aria-pressed', k===v));
+  if (v === 'three') three.show(WATCHES[state.sel]); else three.pause();
 }
-$('vNiche').onclick = () => setView('niche'); $('vMacro').onclick = () => setView('macro');
+VIEWS.forEach(k => $('v-'+k).onclick = () => setView(k));
 function fill(i){
   const w = WATCHES[i];
   root.style.setProperty('--accent', w.accent);
@@ -241,35 +255,171 @@ function fill(i){
   $('bigNiche').src = src(w,'niche'); $('bigNiche').alt = w.alt;
   $('bigMacro').src = src(w,'macro'); $('bigMacro').alt = `Close-up of ${w.name}`;
 }
-function flyFrom(el){
-  if (!el || reduce || !$('big').animate) return;
-  const big = $('big'), a = el.getBoundingClientRect(), b = big.getBoundingClientRect();
-  if (!b.height) return;
-  const s = a.height / b.height;
-  big.animate([{transformOrigin:'0 0', transform:`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${s})`}, {transformOrigin:'0 0', transform:'translate(0,0) scale(1)'}],
-    {duration:850, easing:'cubic-bezier(.22,.8,.2,1)', composite:'add'});
+
+/* the camera pushes into the niche you picked: the whole gallery scales about that niche
+   until it sits exactly where the product view will show it, then the product view takes over */
+let zoomAnim = null;
+function zoomTransform(i){
+  const a = niches[i].querySelector('.pic').getBoundingClientRect(), b = big.getBoundingClientRect();
+  const s = b.height / a.height;
+  return `translate(${(b.left + b.width/2) - (a.left + a.width/2) * s}px, ${(b.top + b.height/2) - (a.top + a.height/2) * s}px) scale(${s})`;
 }
-function open(i, fromEl, fromHash){
+function zoomIn(i, done){
+  if (reduce || !gallery.animate){ gallery.classList.add('away'); done(); return; }
+  if (phone()) row.scrollTo({left: i*row.clientWidth});
+  niches.forEach((n,k)=>n.classList.toggle('target', k===i)); gallery.classList.add('zooming');
+  const tf = zoomTransform(i);
+  zoomAnim = gallery.animate([{transform:'none'}, {transform:tf}], {duration:950, easing:'cubic-bezier(.65,0,.2,1)', fill:'forwards'});
+  zoomAnim.onfinish = () => { gallery.classList.add('away'); done(); };
+}
+function zoomOut(i){
+  gallery.classList.remove('away');
+  if (reduce || !gallery.animate || i < 0){ if (zoomAnim) zoomAnim.cancel(); gallery.classList.remove('zooming'); return; }
+  niches.forEach((n,k)=>n.classList.toggle('target', k===i)); gallery.classList.add('zooming');
+  if (phone()) row.scrollTo({left: i*row.clientWidth});
+  if (zoomAnim) zoomAnim.cancel();
+  const tf = zoomTransform(i);
+  zoomAnim = gallery.animate([{transform:tf}, {transform:'none'}], {duration:850, easing:'cubic-bezier(.4,0,.2,1)'});
+  zoomAnim.onfinish = () => { gallery.classList.remove('zooming'); zoomAnim = null; };
+}
+
+function open(i, opts = {}){
   if (i < 0){
-    const was = state.sel; state.sel = -1; body.classList.remove('open'); root.style.setProperty('--accent','#e0a45a');
-    if (!fromHash && location.hash) history.replaceState(null,'',location.pathname+location.search);
-    if (was >= 0){ if (phone()) row.scrollTo({left: was*row.clientWidth}); niches[was].focus({preventScroll:true}); }
+    const was = state.sel; if (was < 0) return;
+    state.sel = -1; three.pause(); body.classList.remove('open'); root.style.setProperty('--accent','#e0a45a');
+    if (!opts.fromHash && location.hash) history.replaceState(null,'',location.pathname+location.search);
+    zoomOut(was); niches[was].focus({preventScroll:true});
     return;
   }
   const first = state.sel < 0;
-  state.sel = i; fill(i); setView('niche'); body.classList.add('open');
-  if (first) flyFrom(fromEl);
-  else if (!reduce) $('big').animate([{opacity:.2},{opacity:1}], {duration:500, easing:'ease-out'});
-  $('stage').scrollTop = 0;
-  if (!fromHash && location.hash !== '#'+WATCHES[i].id) history.replaceState(null,'','#'+WATCHES[i].id);
+  state.sel = i; fill(i);
+  const show = () => { body.classList.add('open'); $('stage').scrollTop = 0; setView('niche'); setTimeout(()=>{ if (state.sel === i) setView('three'); }, reduce ? 0 : 350); };
+  if (first && !opts.fromHash) zoomIn(i, show);
+  else { if (first) gallery.classList.add('away'); show(); }
+  if (!opts.fromHash && location.hash !== '#'+WATCHES[i].id) history.replaceState(null,'','#'+WATCHES[i].id);
 }
-const fromHash = () => { const i = WATCHES.findIndex(w=>'#'+w.id === location.hash); if (i !== state.sel) open(i, null, true); };
-addEventListener('hashchange', fromHash); fromHash();
+niches.forEach((n,i)=>n.addEventListener('click', () => open(i)));
+const fromHash = () => { const i = WATCHES.findIndex(w=>'#'+w.id === location.hash); if (i !== state.sel) open(i, {fromHash:true}); };
+addEventListener('hashchange', fromHash);
 $('dBack').onclick = () => open(-1); $('toCollection').onclick = () => open(-1);
 $('home').onclick = e => { e.preventDefault(); open(-1); };
 $('dPrev').onclick = () => open((state.sel+N-1)%N); $('dNext').onclick = () => open((state.sel+1)%N);
 $('dAdd').onclick = () => { state.bag++; $('bagN').textContent = state.bag; $('dAdd').textContent = 'Added'; };
 addEventListener('keydown', e => { if (state.sel < 0) return;
   if (e.key === 'Escape') open(-1); if (e.key === 'ArrowRight') open((state.sel+1)%N); if (e.key === 'ArrowLeft') open((state.sel+N-1)%N); });
+
+/* 3D: the Blender watch itself, loaded only when a product opens. Drag to turn, scroll or pinch to zoom.
+   Its hands tell the visitor's time. */
+const three = (() => {
+  let ctx = null, booting = null, current = null, running = false, touched = false;
+  const models = {};
+  const hint = $('hint3d');
+  const say = t => { hint.textContent = t; hint.hidden = !t; };
+  async function boot(){
+    const THREE = await import('three');
+    const [{GLTFLoader}, {OrbitControls}, {RoomEnvironment}, {MeshoptDecoder}] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
+      import('three/addons/environments/RoomEnvironment.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
+    const canvas = $('gl');
+    const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 200);
+    const controls = new OrbitControls(camera, canvas);
+    Object.assign(controls, {enableDamping:true, dampingFactor:.07, enablePan:false, zoomToCursor:true, minDistance:3.2, maxDistance:24,
+      rotateSpeed:.7, zoomSpeed:.9, autoRotate:!reduce, autoRotateSpeed:.55, minPolarAngle:.35, maxPolarAngle:Math.PI-.35});
+    controls.addEventListener('start', () => { touched = true; controls.autoRotate = false; say(''); });
+    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-4, 9, 7); scene.add(key);
+    const tint = new THREE.PointLight(0xffffff, 60, 0, 2); tint.position.set(5, 2, 4); scene.add(tint);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    function dialGradient(){
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+      const gr = g.createRadialGradient(128,110,8,128,128,128); gr.addColorStop(0,'#fff'); gr.addColorStop(1,'#5a5a5a');
+      g.fillStyle = gr; g.fillRect(0,0,256,256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+    const grad = dialGradient(); const TQ = new THREE.Quaternion();
+    // the same metals as the Blender renders (linear colour, roughness); '_b' is the brushed version
+    const METALS = {gold:[1,.74,.36,.16], rose:[.98,.64,.52,.17], steel:[.8,.8,.81,.14], titan:[.62,.61,.6,.26]};
+    const mats = {};
+    function metal(name){
+      if (mats[name]) return mats[name];
+      const base = name.replace(/_b$/,''), brushed = name.endsWith('_b');
+      if (base === 'ceramic') return mats[name] = new THREE.MeshPhysicalMaterial({color:new THREE.Color().setRGB(.012,.012,.013, THREE.LinearSRGBColorSpace), roughness:.2, clearcoat:.7, clearcoatRoughness:.06});
+      const [r,g,b,ro] = METALS[base];
+      return mats[name] = new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(r,g,b, THREE.LinearSRGBColorSpace), metalness:1, roughness:ro + (brushed ? .1 : 0), envMapIntensity:1.15});
+    }
+    function prepare(root, w){
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        let m = o.material; const n = m.name || '';
+        if (/^(gold|rose|steel|titan|ceramic)(_b)?$/.test(n)) { o.material = metal(n); return; }
+        if (n === 'glass'){
+          o.material = new THREE.MeshPhysicalMaterial({color:0xffffff, metalness:0, roughness:0, transparent:true, opacity:.1, depthWrite:false, clearcoat:1, clearcoatRoughness:0, envMapIntensity:1.6});
+          o.renderOrder = 2;
+        } else if (n === 'dial'){
+          const p = o.geometry.attributes.position, uv = new Float32Array(p.count*2); o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox, r = (bb.max.x - bb.min.x)/2;
+          for (let k=0;k<p.count;k++){ uv[k*2] = p.getX(k)/(2*r)+.5; uv[k*2+1] = p.getZ(k)/(2*r)+.5; }
+          o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv,2));
+          o.material = new THREE.MeshPhysicalMaterial({color:new THREE.Color(w.dial).multiplyScalar(1.6), map:grad, metalness:.35, roughness:.32, clearcoat:.15, envMapIntensity:.85}); return;
+        }
+      });
+      // hands were modelled at 10:09:36; turn them from there about the dial's centre and axis (+Z, toward the viewer)
+      const hands = {};
+      const dialObj = root.getObjectByName('dial'); root.updateMatrixWorld(true);
+      const pivot = dialObj ? new THREE.Box3().setFromObject(dialObj).getCenter(new THREE.Vector3()) : new THREE.Vector3();
+      hands.pivot = pivot;
+      [['h','hour',(10 + 9/60 + 36/3600)/12],['m','min',(9 + 36/60)/60],['s','sec',36/60]].forEach(([k,name,f0]) => {
+        const o = root.getObjectByName(name); if (!o) return;
+        root.updateMatrixWorld(true);
+        const inv = o.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+        hands[k] = {o, q0:o.quaternion.clone(), p0:o.position.clone(), a0:f0*Math.PI*2, axis:new THREE.Vector3(0,0,1).applyQuaternion(inv)};
+      });
+      const holder = new THREE.Group(); holder.add(root); root.position.z = 1.4;  // orbit around the middle of the watch, not the dial face
+      holder.userData.hands = hands; return holder;
+    }
+    function frame(){
+      const r = big.getBoundingClientRect(); const w = Math.max(1, r.width), h = Math.max(1, r.height);
+      if (canvas.width !== Math.round(w*renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
+    }
+    function home(){
+      const d = camera.aspect < .8 ? 19 : 14.5;
+      camera.position.set(d*.36, d*.16, d*.92); controls.target.set(0,0,0); controls.update();
+    }
+    function tick(){
+      if (!running) return;
+      frame();
+      if (current){
+        const t = new Date(), s = t.getSeconds() + t.getMilliseconds()/1000, mi = t.getMinutes() + s/60, hr = t.getHours()%12 + mi/60, H = current.userData.hands;
+        const turn = (x, f) => { if (!x) return; const q = TQ.setFromAxisAngle(x.axis, -(f*Math.PI*2 - x.a0)); x.o.quaternion.copy(q).multiply(x.q0); x.o.position.copy(x.p0).sub(H.pivot).applyQuaternion(q).add(H.pivot); };
+        turn(H.h, hr/12); turn(H.m, mi/60); turn(H.s, s/60);
+      }
+      controls.update(); renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    return {THREE, scene, camera, controls, loader, prepare, home, tint, frame, start(){ if (!running){ running = true; requestAnimationFrame(tick); } }, stop(){ running = false; }};
+  }
+  async function show(w){
+    big.classList.add('loading'); say('Loading the 3D watch…');
+    try {
+      ctx = ctx || await (booting = booting || boot());
+      if (!models[w.id]) models[w.id] = await new Promise((res, rej) => ctx.loader.load(`3d/${w.id}.glb`, g => res(ctx.prepare(g.scene, w)), undefined, rej));
+      if (WATCHES[state.sel] !== w || big.dataset.view !== 'three') return;
+      if (current) ctx.scene.remove(current);
+      current = models[w.id]; ctx.scene.add(current);
+      ctx.tint.color.set(w.accent);
+      ctx.frame(); ctx.home(); ctx.controls.autoRotate = !reduce && !touched;
+      ctx.start(); big.classList.remove('loading');
+      say(touched ? '' : (matchMedia('(pointer: coarse)').matches ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom'));
+    } catch (e) {
+      big.classList.remove('loading'); say('3D needs WebGL; showing the photo.'); setView('niche');
+    }
+  }
+  return {show, pause(){ if (ctx) ctx.stop(); }};
+})();
+fromHash();
 }
 </script>
