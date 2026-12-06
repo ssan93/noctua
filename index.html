@@ -66,7 +66,11 @@ body.open .intro{opacity:0;transform:translateY(16px);pointer-events:none}
 .big[data-view=niche] #bigNiche,.big[data-view=macro] #bigMacro,.big[data-view=spin].loading #bigNiche,.big[data-view=spin]:not(.loading) canvas{opacity:1}
 .big canvas{touch-action:none;cursor:grab}
 .big canvas:active{cursor:grabbing}
-.hint3d{position:absolute;left:50%;top:14px;transform:translateX(-50%);margin:0;font-size:12px;color:var(--ink);background:rgb(12 12 13 / .66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
+.loupe{position:absolute;right:12px;top:12px;width:60px;height:60px;border-radius:50%;overflow:hidden;border:1px solid rgb(242 237 230 / .5);box-shadow:0 6px 18px rgb(0 0 0 / .5);z-index:2;transition:transform .25s var(--ease),border-color .25s}
+.big .loupe img{position:static;opacity:1;width:100%;height:100%;object-fit:cover;transform:scale(1.9);transform-origin:50% 46%;transition:none}
+.loupe:hover,.loupe:focus-visible{transform:scale(1.08);border-color:var(--ink)}
+.big[data-view=niche] .loupe{opacity:0;pointer-events:none}
+.hint3d{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);margin:0;font-size:12px;color:var(--ink);background:rgb(12 12 13 / .66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
 .big:not([data-view=spin]) .hint3d{display:none}
 .big.zoomed canvas{cursor:move}
 .panel{position:absolute;left:max(6vw,16px,env(safe-area-inset-left,0px));top:50%;width:min(420px,36vw);transform:translateY(-46%);opacity:0;transition:opacity .5s .2s,transform .8s .15s var(--ease)}
@@ -148,6 +152,7 @@ h2{font-size:clamp(44px,5vw,72px)}
     <img id="bigMacro" src="img/ambre-macro.jpg" alt="Close-up of Ambre">
     <canvas id="gl" aria-label="The watch on a turning stand. Drag to turn it, scroll, pinch or double-tap to zoom."></canvas>
     <p class="hint3d" id="hint3d" hidden></p>
+    <button class="loupe" id="loupe" aria-label="Show the close-up of the dial"><img id="loupeImg" src="img/ambre-macro.jpg" alt=""></button>
   </div>
   <div class="panel">
     <p class="kicker" id="dKick"></p>
@@ -231,7 +236,13 @@ const VIEWS = ['spin','niche','macro'];
 function setView(v){
   big.dataset.view = v;
   if (v === 'spin') three.show(WATCHES[state.sel]); else three.pause();
+  /* the corner thumbnail always offers the other view: the dial close-up, or back to the turning watch */
+  const w = WATCHES[state.sel]; if (!w) return;
+  const toMacro = v !== 'macro';
+  $('loupeImg').src = toMacro ? src(w,'macro') : `img/turn/${w.id}/00.webp`;
+  $('loupe').setAttribute('aria-label', toMacro ? 'Show the close-up of the dial' : 'Back to the turning watch');
 }
+$('loupe').onclick = () => setView(big.dataset.view === 'macro' ? 'spin' : 'macro');
 function fill(i){
   const w = WATCHES[i];
   root.style.setProperty('--accent', w.accent);
