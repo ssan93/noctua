@@ -28,7 +28,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .intro{position:fixed;left:max(3vw,16px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 4vh);z-index:3;max-width:420px;transition:opacity .5s,transform .6s cubic-bezier(.2,.7,.2,1)}
 .intro p.kicker{margin:0 0 6px;font-size:12px;color:var(--soft)}
 .intro h1,.detail h2{font-family:"Cormorant Garamond",serif;font-weight:400;font-size:clamp(34px,4.4vw,58px);line-height:1;letter-spacing:-.015em;margin:0}
-em{font-style:italic;color:var(--accent)}
 .intro p.lede{color:var(--soft);margin:12px 0 0;max-width:34ch}
 .intro .rule{width:120px;height:1px;background:linear-gradient(90deg,var(--accent),transparent);margin-top:14px}
 body.open .intro{opacity:0;transform:translateY(16px);pointer-events:none}
@@ -89,7 +88,7 @@ body.open .detail{opacity:1;transform:translateY(-50%);pointer-events:auto}
 
 <section class="intro" aria-labelledby="t1">
   <p class="kicker">Five watches, one night</p>
-  <h1 id="t1">The <em>midnight</em> collection</h1>
+  <h1 id="t1">The midnight collection</h1>
   <p class="lede">Each piece waits in its own niche of black stone. Point at one to light it, open it to look closer.</p>
   <div class="rule"></div>
 </section>
@@ -359,7 +358,7 @@ function init(){
     const w = WATCHES[i];
     root.style.setProperty('--accent', w.accent);
     $('dKick').textContent = `N°0${i+1} · The midnight collection`;
-    const h = $('dName'); h.textContent = w.a; const em = document.createElement('em'); em.textContent = w.b; h.appendChild(em);
+    $('dName').textContent = w.a + w.b;
     $('dDesc').textContent = w.desc;
     $('dSpecs').innerHTML = ''; w.specs.forEach(([k,v])=>{ const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; $('dSpecs').append(dt,dd); });
     $('dPrice').textContent = w.price; $('dAdd').textContent = 'Add to bag';
