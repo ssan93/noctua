@@ -63,11 +63,12 @@ body.open .stage{visibility:visible;pointer-events:auto}
 body.open .intro{opacity:0;transform:translateY(16px);pointer-events:none}
 .big{position:absolute;right:max(10vw,24px);top:50%;height:min(84vh,1000px);aspect-ratio:1000/1640;transform:translateY(-50%);box-shadow:0 40px 90px -30px #000;background:radial-gradient(70% 45% at 50% 42%,color-mix(in srgb,var(--accent) 16%,#121113),#070708 78%);overflow:hidden}
 .big img,.big canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s var(--ease)}
-.big[data-view=niche] #bigNiche,.big[data-view=macro] #bigMacro,.big[data-view=three].loading #bigNiche,.big[data-view=three]:not(.loading) canvas{opacity:1}
+.big[data-view=niche] #bigNiche,.big[data-view=macro] #bigMacro,.big[data-view=spin].loading #bigNiche,.big[data-view=spin]:not(.loading) canvas{opacity:1}
 .big canvas{touch-action:none;cursor:grab}
 .big canvas:active{cursor:grabbing}
 .hint3d{position:absolute;left:50%;top:14px;transform:translateX(-50%);margin:0;font-size:12px;color:var(--ink);background:rgb(12 12 13 / .66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
-.big:not([data-view=three]) .hint3d{display:none}
+.big:not([data-view=spin]) .hint3d{display:none}
+.big.zoomed canvas{cursor:move}
 .views{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;background:rgb(12 12 13 / .7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:99px;padding:4px}
 .views button{font-size:12px;white-space:nowrap;padding:0 14px;height:34px;border-radius:99px;color:var(--soft)}
 .views button[aria-pressed=true]{background:var(--ink);color:#0b0a09}
@@ -149,10 +150,10 @@ h2{font-size:clamp(44px,5vw,72px)}
   <div class="big" id="big" data-view="niche">
     <img id="bigNiche" src="img/ambre-niche.jpg" alt="Yellow gold watch with an amber sunburst dial on a brown leather strap">
     <img id="bigMacro" src="img/ambre-macro.jpg" alt="Close-up of Ambre">
-    <canvas id="gl" aria-label="The watch in 3D. Drag to turn it, scroll or pinch to zoom."></canvas>
+    <canvas id="gl" aria-label="The watch on a turning stand. Drag to turn it, scroll, pinch or double-tap to zoom."></canvas>
     <p class="hint3d" id="hint3d" hidden></p>
     <div class="views" role="group" aria-label="View">
-      <button id="v-three" aria-pressed="false">3D</button>
+      <button id="v-spin" aria-pressed="false">360°</button>
       <button id="v-niche" aria-pressed="true">Niche</button>
       <button id="v-macro" aria-pressed="false">Close-up</button>
     </div>
@@ -175,7 +176,6 @@ h2{font-size:clamp(44px,5vw,72px)}
 <p class="credit">Concept site by 7web Consulting. Noctua is a fictional brand.</p>
 <div class="veil" id="veil">NOCTUA</div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
 {
 const WATCHES = [
@@ -236,11 +236,11 @@ row.addEventListener('scroll', syncDots, {passive:true}); syncDots();
 
 /* detail: views (3D, niche photo, close-up photo) */
 const big = $('big'), gallery = $('gallery');
-const VIEWS = ['three','niche','macro'];
+const VIEWS = ['spin','niche','macro'];
 function setView(v){
   big.dataset.view = v;
   VIEWS.forEach(k => $('v-'+k).setAttribute('aria-pressed', k===v));
-  if (v === 'three') three.show(WATCHES[state.sel]); else three.pause();
+  if (v === 'spin') three.show(WATCHES[state.sel]); else three.pause();
 }
 VIEWS.forEach(k => $('v-'+k).onclick = () => setView(k));
 function fill(i){
@@ -293,7 +293,7 @@ function open(i, opts = {}){
   }
   const first = state.sel < 0;
   state.sel = i; fill(i);
-  const show = () => { body.classList.add('open'); $('stage').scrollTop = 0; setView('niche'); setTimeout(()=>{ if (state.sel === i) setView('three'); }, reduce ? 0 : 350); };
+  const show = () => { body.classList.add('open'); $('stage').scrollTop = 0; setView('niche'); setTimeout(()=>{ if (state.sel === i) setView('spin'); }, reduce ? 0 : 350); };
   if (first && !opts.fromHash) zoomIn(i, show);
   else { if (first) gallery.classList.add('away'); show(); }
   if (!opts.fromHash && location.hash !== '#'+WATCHES[i].id) history.replaceState(null,'','#'+WATCHES[i].id);
@@ -308,125 +308,100 @@ $('dAdd').onclick = () => { state.bag++; $('bagN').textContent = state.bag; $('d
 addEventListener('keydown', e => { if (state.sel < 0) return;
   if (e.key === 'Escape') open(-1); if (e.key === 'ArrowRight') open((state.sel+1)%N); if (e.key === 'ArrowLeft') open((state.sel+N-1)%N); });
 
-/* 3D: the Blender watch itself, loaded only when a product opens. Drag to turn, scroll or pinch to zoom.
-   Its hands tell the visitor's time. */
+/* 360°: the watch turns on its stand. Every angle is a Blender render; dragging flips through them,
+   neighbouring frames are blended so the turn is smooth. Scroll, pinch or double-tap to zoom into the photo. */
+const FRAMES = 36;
 const three = (() => {
-  let ctx = null, booting = null, current = null, running = false, touched = false;
-  const models = {};
-  const hint = $('hint3d');
+  const cv = $('gl'), cx = cv.getContext('2d'), hint = $('hint3d');
   const say = t => { hint.textContent = t; hint.hidden = !t; };
-  async function boot(){
-    const THREE = await import('three');
-    const [{GLTFLoader}, {OrbitControls}, {RoomEnvironment}, {MeshoptDecoder}] = await Promise.all([
-      import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
-      import('three/addons/environments/RoomEnvironment.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
-    const canvas = $('gl');
-    const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-    const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-    const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 200);
-    const controls = new OrbitControls(camera, canvas);
-    Object.assign(controls, {enableDamping:true, dampingFactor:.07, enablePan:false, zoomToCursor:true, minDistance:3.2, maxDistance:24,
-      rotateSpeed:.7, zoomSpeed:.9, autoRotate:!reduce, autoRotateSpeed:.55, minPolarAngle:.35, maxPolarAngle:Math.PI-.35});
-    controls.addEventListener('start', () => { touched = true; controls.autoRotate = false; say(''); });
-    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-4, 9, 7); scene.add(key);
-    const tint = new THREE.PointLight(0xffffff, 60, 0, 2); tint.position.set(5, 2, 4); scene.add(tint);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    function dialGradient(){
-      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-      const gr = g.createRadialGradient(128,110,8,128,128,128); gr.addColorStop(0,'#fff'); gr.addColorStop(1,'#5a5a5a');
-      g.fillStyle = gr; g.fillRect(0,0,256,256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-    }
-    const grad = dialGradient(); const TQ = new THREE.Quaternion();
-    // the same metals as the Blender renders (linear colour, roughness); '_b' is the brushed version
-    const METALS = {gold:[1,.74,.36,.16], rose:[.98,.64,.52,.17], steel:[.8,.8,.81,.14], titan:[.62,.61,.6,.26]};
-    const mats = {};
-    function metal(name){
-      if (mats[name]) return mats[name];
-      const base = name.replace(/_b$/,''), brushed = name.endsWith('_b');
-      if (base === 'ceramic') return mats[name] = new THREE.MeshPhysicalMaterial({color:new THREE.Color().setRGB(.012,.012,.013, THREE.LinearSRGBColorSpace), roughness:.2, clearcoat:.7, clearcoatRoughness:.06});
-      const [r,g,b,ro] = METALS[base];
-      return mats[name] = new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(r,g,b, THREE.LinearSRGBColorSpace), metalness:1, roughness:ro + (brushed ? .1 : 0), envMapIntensity:1.15});
-    }
-    function prepare(root, w){
-      root.traverse(o => {
-        if (!o.isMesh) return;
-        let m = o.material; const n = m.name || '';
-        if (/^(gold|rose|steel|titan|ceramic)(_b)?$/.test(n)) { o.material = metal(n); return; }
-        if (n === 'glass'){
-          o.material = new THREE.MeshPhysicalMaterial({color:0xffffff, metalness:0, roughness:0, transparent:true, opacity:.1, depthWrite:false, clearcoat:1, clearcoatRoughness:0, envMapIntensity:1.6});
-          o.renderOrder = 2;
-        } else if (n === 'dial'){
-          const p = o.geometry.attributes.position, uv = new Float32Array(p.count*2); o.geometry.computeBoundingBox();
-          const bb = o.geometry.boundingBox, r = (bb.max.x - bb.min.x)/2;
-          for (let k=0;k<p.count;k++){ uv[k*2] = p.getX(k)/(2*r)+.5; uv[k*2+1] = p.getZ(k)/(2*r)+.5; }
-          o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv,2));
-          o.material = new THREE.MeshPhysicalMaterial({color:new THREE.Color(w.dial).multiplyScalar(1.6), map:grad, metalness:.35, roughness:.32, clearcoat:.15, envMapIntensity:.85}); return;
-        }
-      });
-      // hands were modelled at 10:09:36; turn them from there about the dial's centre and axis (+Z, toward the viewer)
-      const hands = {};
-      const dialObj = root.getObjectByName('dial'); root.updateMatrixWorld(true);
-      const pivot = dialObj ? new THREE.Box3().setFromObject(dialObj).getCenter(new THREE.Vector3()) : new THREE.Vector3();
-      hands.pivot = pivot;
-      [['h','hour',(10 + 9/60 + 36/3600)/12],['m','min',(9 + 36/60)/60],['s','sec',36/60]].forEach(([k,name,f0]) => {
-        const o = root.getObjectByName(name); if (!o) return;
-        root.updateMatrixWorld(true);
-        const inv = o.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-        hands[k] = {o, q0:o.quaternion.clone(), p0:o.position.clone(), a0:f0*Math.PI*2, axis:new THREE.Vector3(0,0,1).applyQuaternion(inv)};
-      });
-      const holder = new THREE.Group(); holder.add(root); root.position.z = 1.4;  // orbit around the middle of the watch, not the dial face
-      holder.userData.hands = hands; return holder;
-    }
-    function frame(){
-      const r = big.getBoundingClientRect(); const w = Math.max(1, r.width), h = Math.max(1, r.height);
-      if (canvas.width !== Math.round(w*renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
-    }
-    function home(){
-      const d = camera.aspect < .8 ? 19 : 14.5;
-      camera.position.set(d*.36, d*.16, d*.92); controls.target.set(0,0,0); controls.update();
-    }
-    function tick(){
-      if (!running) return;
-      frame();
-      if (current){
-        const t = new Date(), s = t.getSeconds() + t.getMilliseconds()/1000, mi = t.getMinutes() + s/60, hr = t.getHours()%12 + mi/60, H = current.userData.hands;
-        const turn = (x, f) => { if (!x) return; const q = TQ.setFromAxisAngle(x.axis, -(f*Math.PI*2 - x.a0)); x.o.quaternion.copy(q).multiply(x.q0); x.o.position.copy(x.p0).sub(H.pivot).applyQuaternion(q).add(H.pivot); };
-        turn(H.h, hr/12); turn(H.m, mi/60); turn(H.s, s/60);
-      }
-      controls.update(); renderer.render(scene, camera);
-      requestAnimationFrame(tick);
-    }
-    return {THREE, scene, camera, controls, loader, prepare, home, tint, frame, start(){ if (!running){ running = true; requestAnimationFrame(tick); } }, stop(){ running = false; }};
+  const cache = {}, coarse = matchMedia('(pointer: coarse)').matches;
+  let t0 = 0, imgs = null, fv = 0, vel = 0, sc = 1, tx = 0, ty = 0, running = false, touched = false, drag = null, lastTap = 0;
+  const pts = new Map();
+  const frameUrl = (id, k) => `img/turn/${id}/${String(k).padStart(2,'0')}.webp`;
+  function load(id){
+    if (cache[id]) return cache[id];
+    const arr = new Array(FRAMES);
+    // front first, then every sixth angle, then the rest, so a rough turn is possible almost at once
+    const order = [...Array(FRAMES).keys()].sort((a,b) => (a%6===0?0:1) - (b%6===0?0:1) || a-b);
+    order.forEach((k, n) => { const im = new Image(); im.decoding = 'async'; arr[k] = im; setTimeout(() => { im.src = frameUrl(id,k); }, n < 6 ? 0 : 40*n); });
+    return cache[id] = arr;
   }
-  async function show(w){
-    big.classList.add('loading'); say('Loading the 3D watch…');
-    try {
-      ctx = ctx || await (booting = booting || boot());
-      if (!models[w.id]) models[w.id] = await new Promise((res, rej) => {
-        const done = g => res(ctx.prepare(g.scene, w));
-        // hosts that do not serve .glb get a base64 text copy instead
-        ctx.loader.load(`3d/${w.id}.glb`, done, undefined, async () => {
-          try { const t = await (await fetch(`3d/${w.id}.glb.txt`)).text();
-            const bin = Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0)); ctx.loader.parse(bin.buffer, '', done, rej); }
-          catch (e) { rej(e); }
-        });
-      });
-      if (WATCHES[state.sel] !== w || big.dataset.view !== 'three') return;
-      if (current) ctx.scene.remove(current);
-      current = models[w.id]; ctx.scene.add(current);
-      ctx.tint.color.set(w.accent);
-      ctx.frame(); ctx.home(); ctx.controls.autoRotate = !reduce && !touched;
-      ctx.start(); big.classList.remove('loading');
-      say(touched ? '' : (matchMedia('(pointer: coarse)').matches ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom'));
-    } catch (e) {
-      big.classList.remove('loading'); say('3D needs WebGL; showing the photo.'); setView('niche');
-    }
+  const ok = im => im && im.complete && im.naturalWidth > 0;
+  function near(k){ for (let d = 0; d < FRAMES; d++) for (const s of [k+d, k-d]) { const im = imgs[((s%FRAMES)+FRAMES)%FRAMES]; if (ok(im)) return im; } return null; }
+  function base(im){
+    const r = big.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    const W = Math.max(1, Math.round(r.width*dpr)), H = Math.max(1, Math.round(r.height*dpr));
+    if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+    const s0 = Math.max(W/im.naturalWidth, H/im.naturalHeight);
+    return {W, H, dw:im.naturalWidth*s0, dh:im.naturalHeight*s0, dpr};
   }
-  return {show, pause(){ if (ctx) ctx.stop(); }};
+  function clampView(b){
+    const dw = b.dw*sc, dh = b.dh*sc;
+    tx = dw <= b.W ? (b.W-dw)/2 : Math.min(0, Math.max(b.W-dw, tx));
+    ty = dh <= b.H ? (b.H-dh)/2 : Math.min(0, Math.max(b.H-dh, ty));
+  }
+  function zoomAt(k, px, py){
+    const im = near(0); if (!im) return; const b = base(im);
+    const ns = Math.min(2.6, Math.max(1, sc*k)); k = ns/sc;
+    tx = px*b.dpr - (px*b.dpr - tx)*k; ty = py*b.dpr - (py*b.dpr - ty)*k; sc = ns; clampView(b);
+    big.classList.toggle('zoomed', sc > 1.02);
+  }
+  function draw(){
+    const f = ((fv%FRAMES)+FRAMES)%FRAMES, k0 = Math.floor(f), t = f - k0;
+    const a = ok(imgs[k0]) ? imgs[k0] : near(k0); if (!a) return false;
+    const b = base(a); clampView(b);
+    cx.imageSmoothingQuality = 'high'; cx.globalAlpha = 1;
+    cx.drawImage(a, tx, ty, b.dw*sc, b.dh*sc);
+    const n = imgs[(k0+1)%FRAMES];
+    if (t > .02 && ok(n) && n !== a){ cx.globalAlpha = t; cx.drawImage(n, tx, ty, b.dw*sc, b.dh*sc); cx.globalAlpha = 1; }
+    return true;
+  }
+  function tick(){
+    if (!running) return;
+    if (!drag){
+      if (!touched && !reduce){                                  // one gentle swing to show it turns, then it rests facing you
+        const p = Math.min(1, Math.max(0, (performance.now() - t0 - 900) / 3200));
+        fv = 3.2 * Math.sin(p * Math.PI * 2) * (1 - p);
+      } else { fv += vel; vel *= .9; }
+      if (Math.abs(vel) < .002) vel = 0;
+    }
+    if (draw()) big.classList.remove('loading');
+    requestAnimationFrame(tick);
+  }
+  const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const touch = () => { if (!touched){ touched = true; say(''); } };
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); touch();
+    const now = performance.now(), [x,y] = local(e);
+    if (now - lastTap < 300 && pts.size === 1){ zoomAt(sc > 1.02 ? 1/sc : 2.2, x, y); lastTap = 0; return; }
+    lastTap = now;
+    drag = {x, y, t:now, d: pts.size === 2 ? dist() : 0}; vel = 0;
+  });
+  const dist = () => { const [a,b] = [...pts.values()]; return Math.hypot(a[0]-b[0], a[1]-b[1]); };
+  cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !drag) return;
+    pts.set(e.pointerId, local(e));
+    if (pts.size === 2){
+      const [a,b] = [...pts.values()], d = dist();
+      if (drag.d) zoomAt(d/drag.d, (a[0]+b[0])/2, (a[1]+b[1])/2); drag.d = d; return;
+    }
+    const [x,y] = local(e), dx = x - drag.x, dy = y - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
+    if (sc > 1.02){ const dpr = Math.min(devicePixelRatio||1,2); tx += dx*dpr; ty += dy*dpr; }
+    else { const step = -dx * FRAMES / (cv.clientWidth * 1.15); fv += step; vel = step / dt * 16; }
+    drag.x = x; drag.y = y; drag.t = e.timeStamp;
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size === 0) drag = null; else if (drag) drag.d = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); touch(); const [x,y] = local(e); zoomAt(Math.exp(-e.deltaY * .0016), x, y); }, {passive:false});
+  return {
+    show(w){
+      imgs = load(w.id); fv = 0; vel = 0; t0 = performance.now(); sc = 1; tx = ty = 0; big.classList.remove('zoomed');
+      big.classList.add('loading');
+      say(touched ? '' : (coarse ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom'));
+      if (!running){ running = true; requestAnimationFrame(tick); }
+    },
+    pause(){ running = false; }
+  };
 })();
 fromHash();
 }

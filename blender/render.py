@@ -10,7 +10,9 @@ from mathutils import Vector, Matrix
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
 ap.add_argument("--watch", default="ambre")
-ap.add_argument("--shot", default="niche", choices=["niche", "macro"])
+ap.add_argument("--shot", default="niche", choices=["niche", "macro", "turn"])
+ap.add_argument("--frames", type=int, default=36)
+ap.add_argument("--only", type=int, default=-1)
 ap.add_argument("--samples", type=int, default=256)
 ap.add_argument("--scale", type=int, default=100)
 ap.add_argument("--out", default="renders")
@@ -25,7 +27,7 @@ def lin(hexs):
 
 W = {
     "ambre":  dict(metal="gold",  dial="#5a2f12", ink="#f3d9a4", strap="#2e170b", light="#ffb46e", glow="#ff9a4a", idx="gold",  sec="#c98a3c", text="Ambre"),
-    "aurore": dict(metal="rose",  dial="#e2ab9c", ink="#5b2a25", strap="#6a3a36", light="#ffd0dc", glow="#ff8fb0", idx="rose",  sec="#a33b3b", text="Aurore"),
+    "aurore": dict(metal="rose",  dial="#e2ab9c", ink="#5b2a25", strap="#6a3a36", thread="#f3e2d6", light="#ffd0dc", glow="#ff8fb0", idx="rose",  sec="#a33b3b", text="Aurore"),
     "sauge":  dict(metal="steel", dial="#4f6e50", ink="#eef3e8", strap="#2c3a28", light="#e9fbe3", glow="#9fe08c", idx="steel", sec="#e7efe2", text="Sauge"),
     "maree":  dict(metal="titan", dial="#0b2a6e", ink="#eaf1ff", strap="#0c1733", light="#dfe9ff", glow="#4f8dff", idx="lume",  sec="#ff5a2a", text="Marée", diver=True),
     "opera":  dict(metal="ceramic", dial="#4a0c1b", ink="#e9c99a", strap="#0c0c0d", light="#ffd9e0", glow="#ff3d6a", idx="gold", sec="#d8a548", text="Opéra"),
@@ -163,10 +165,22 @@ link(dial_m, gr, "Fac", mix, "Factor"); link(dial_m, mix, "Result", nt.nodes["Pr
 
 glass_m = mat("glass", **{"Base Color": (1, 1, 1, 1), "Roughness": 0.0, "Transmission Weight": 1.0, "IOR": 1.12})
 leather_m = mat("leather", **{"Base Color": lin(W["strap"]), "Roughness": 0.62 if not W.get("diver") else 0.75, "Coat Weight": 0.15, "Coat Roughness": 0.4})
-lt = leather_m.node_tree; nz = lt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 90; nz.inputs["Detail"].default_value = 8
-bp = lt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.25; bp.inputs["Distance"].default_value = 0.02
-link(leather_m, nz, "Fac", bp, "Height"); link(leather_m, bp, "Normal", lt.nodes["Principled BSDF"], "Normal")
-suede_m = mat("suede", **{"Base Color": (0.018, 0.016, 0.016, 1), "Roughness": 1.0, "Sheen Weight": 0.6})
+lt = leather_m.node_tree; lb = lt.nodes["Principled BSDF"]; ltc = lt.nodes.new("ShaderNodeTexCoord")
+vo = lt.nodes.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 26 if not W.get("diver") else 4; vo.feature = "SMOOTH_F1"
+nz = lt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 140; nz.inputs["Detail"].default_value = 10
+for n in (vo, nz): link(leather_m, ltc, "Object", n, "Vector")
+hm = lt.nodes.new("ShaderNodeMath"); hm.operation = "MULTIPLY_ADD"; hm.inputs[1].default_value = 0.25
+link(leather_m, nz, "Fac", hm, 0); link(leather_m, vo, "Distance", hm, 2)
+bp = lt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.45 if not W.get("diver") else 0.15; bp.inputs["Distance"].default_value = 0.03
+link(leather_m, hm, "Value", bp, "Height"); link(leather_m, bp, "Normal", lb, "Normal")
+rr = lt.nodes.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.38; rr.inputs["To Max"].default_value = 0.72
+link(leather_m, vo, "Distance", rr, "Value"); link(leather_m, rr, "Result", lb, "Roughness")
+cc = lt.nodes.new("ShaderNodeMix"); cc.data_type = "RGBA"; cc.inputs["Factor"].default_value = 0.35
+cc.inputs["A"].default_value = lin(W["strap"]); cc.inputs["B"].default_value = tuple(c * 0.55 for c in lin(W["strap"])[:3]) + (1,)
+link(leather_m, vo, "Distance", cc, "Factor"); link(leather_m, cc, "Result", lb, "Base Color")
+edge_m = mat("leather_edge", **{"Base Color": tuple(c * 0.35 for c in lin(W["strap"])[:3]) + (1,), "Roughness": 0.25, "Coat Weight": 0.6, "Coat Roughness": 0.1})
+thread_m = mat("thread", **{"Base Color": lin(W.get("thread", "#d8c9ae")), "Roughness": 0.7, "Sheen Weight": 0.4})
+suede_m = mat("suede", **{"Base Color": (0.045, 0.04, 0.038, 1), "Roughness": 1.0, "Sheen Weight": 1.0, "Sheen Roughness": 0.35})
 
 def stone_mat(name, base, hi, scale, rough, bump):
     m = mat(name, **{"Roughness": rough})
@@ -228,8 +242,9 @@ spot = light("SPOT", "key", (0, ND * 0.45, NH - 0.5), (0, 0, 0), 9000, lin(W["li
 light("AREA", "glow", (NW / 2 - 0.6, 3.0, NH / 2), (0, math.radians(-90), 0), 900, lin(W["glow"]), shape="RECTANGLE", size=0.6, size_y=NH - 2)
 light("AREA", "softbox", (-30, -26, 22), (0, 0, 0), 1.4e4, (1, 0.97, 0.94), shape="RECTANGLE", size=18, size_y=30)
 light("AREA", "rim", (26, -14, 6), (0, 0, 0), 5000, (1, 1, 1), shape="RECTANGLE", size=4, size_y=26)
+light("AREA", "top", (2, -12, 34), (0, 0, 0), 5000, (1, 0.98, 0.95), shape="RECTANGLE", size=14, size_y=3)
 # the two front lights only reach the watch, not the stone
-for name in ("softbox", "rim"):
+for name in ("softbox", "rim", "top"):
     ob = bpy.data.objects[name]
     ob.visible_camera = False
 
@@ -316,7 +331,22 @@ for i in range(len(sp)):
     j = (i + 1) % len(sp); bm.faces.new((L[i], L[j], Rr[j], Rr[i]))
 bm.to_mesh(me); bm.free()
 strap = bpy.data.objects.new("strap", me); bpy.context.collection.objects.link(strap); assign(strap, leather_m); smooth(strap)
-so = strap.modifiers.new("s", "SOLIDIFY"); so.thickness = 0.32; so.offset = 1
+strap.data.materials.append(edge_m)
+so = strap.modifiers.new("s", "SOLIDIFY"); so.thickness = 0.32; so.offset = 1; so.material_offset_rim = 1
+if not diver:
+    sm = bpy.data.meshes.new("stitches"); sb = bmesh.new(); n = len(sp)
+    for i in range(n):
+        if i % 2: continue
+        p0, p1 = sp[i], sp[(i + 1) % n]; t = (p1 - p0).normalized()
+        out = Vector((-t.y, t.x)) * -1  # outward from the loop (faces point inward)
+        out = out if (p0 + out * 0.1).length > p0.length else -out
+        for sx in (-1, 1):
+            c = Vector((sx * (SW / 2 - 0.17), p0.x + out.x * 0.012, p0.y + out.y * 0.012))
+            ang = math.atan2(t.y, t.x)
+            mtx = Matrix.Translation(c) @ Matrix.Rotation(ang, 4, "X") @ Matrix.Diagonal((0.035, 0.1, 0.03, 1))
+            r = bmesh.ops.create_cube(sb, size=1.0, matrix=mtx)
+    sb.to_mesh(sm); sb.free()
+    st = bpy.data.objects.new("stitches", sm); bpy.context.collection.objects.link(st); assign(st, thread_m); bevel(st, 0.01, 2, 30); parts.append(st)
 bevel(strap, 0.08, 3, 30); parts.append(strap)
 cush = cyl(2.45, 1.9, (0, 0, -2.9), 96, (0, math.radians(90), 0), name="cushion"); bevel(cush, 0.5, 6, 30)
 cush.scale = (1, 1.1, 0.96); assign(cush, suede_m); parts.append(cush)
@@ -347,7 +377,7 @@ if args.export:
     sys.exit(0)
 
 print("S5", flush=True)
-for name in ("softbox", "rim"):
+for name in ("softbox", "rim", "top"):
     c = bpy.data.objects[name].constraints.new("TRACK_TO"); c.target = wroot; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
 # ---------- camera ----------
 cam_d = bpy.data.cameras.new("cam"); cam = bpy.data.objects.new("cam", cam_d); bpy.context.collection.objects.link(cam); scn.camera = cam
@@ -359,6 +389,13 @@ if args.shot == "niche":
     cam_d.lens = 50; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
     cam.location = (0, -41, 10.4); tgt.location = (0, 0, 10.0)
     cam_d.dof.aperture_fstop = 0.9
+elif args.shot == "turn":
+    scn.render.resolution_x, scn.render.resolution_y = 1000, 1640
+    cam_d.lens = 92; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
+    wc = wroot.location
+    cam.location = (0, -40, wc.z + 1.6); tgt.location = (0, wc.y, wc.z - 0.9)
+    cam_d.dof.aperture_fstop = 0.6
+    scn.render.use_persistent_data = True
 else:
     scn.render.resolution_x, scn.render.resolution_y = 1400, 1400
     cam_d.lens = 100; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
@@ -369,7 +406,20 @@ scn.render.resolution_percentage = args.scale
 scn.render.image_settings.file_format = "PNG"
 scn.render.image_settings.color_depth = "8"
 os.makedirs(args.out, exist_ok=True)
-scn.render.filepath = os.path.join(args.out, f"{args.watch}-{args.shot}.png")
 print("S6", flush=True)
-bpy.ops.render.render(write_still=True)
-print("WROTE", scn.render.filepath)
+if args.shot == "turn":
+    # the watch turns on its stand; camera and lights stay put, like a display turntable
+    base = wroot.rotation_euler.copy()
+    os.makedirs(os.path.join(args.out, args.watch), exist_ok=True)
+    for f in range(args.frames):
+        if args.only >= 0 and f != args.only: continue
+        fp = os.path.join(args.out, args.watch, f"{f:02d}.png")
+        if os.path.exists(fp): continue
+        wroot.rotation_euler = (base.x, base.y, base.z + f / args.frames * math.tau)
+        scn.render.filepath = fp
+        bpy.ops.render.render(write_still=True)
+        print("WROTE", fp, flush=True)
+else:
+    scn.render.filepath = os.path.join(args.out, f"{args.watch}-{args.shot}.png")
+    bpy.ops.render.render(write_still=True)
+    print("WROTE", scn.render.filepath)

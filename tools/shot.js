@@ -8,7 +8,7 @@ const puppeteer = require('puppeteer-core');
     ['desk', 1440, 900, '', async p => {}],
     ['deskhover', 1440, 900, '', async p => { await p.hover('.niche[data-i="3"]'); }],
     ['detail', 1440, 900, '#maree', async p => {}],
-    ['detailmacro', 1440, 900, '#aurore', async p => { await p.click('#vMacro'); }],
+    ['detailmacro', 1440, 900, '#aurore', async p => { await p.click('#v-macro'); }],
     ['phone', 390, 844, '', async p => {}],
     ['phoneswipe', 390, 844, '', async p => { await p.evaluate(() => document.getElementById('row').scrollTo({left: 2 * 390})); }],
     ['phonedetail', 390, 844, '#opera', async p => {}],
