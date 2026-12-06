@@ -1,3 +1,7 @@
 dist/
 .vercel
 .env.local
+tools/node_modules/
+renders/test/
+logs/
+*.png

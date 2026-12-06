@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-05T22:20:32.809Z",
         "reason": "Claude: text is #c2bbb1/#f2ede6 on a #050506 body and dark WebGL canvas, about 10:1; the checker misreads the background"
+      },
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-06T20:51:58.710Z",
+        "reason": "Claude: the close-up image is hidden only until the visitor presses the Close-up toggle, then crossfades in"
       }
     ]
   }
