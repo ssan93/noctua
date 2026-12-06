@@ -31,16 +31,17 @@ img{display:block;max-width:none}
 body.open .cave{filter:brightness(.55)}
 /* gallery */
 .gallery{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;transition:opacity .6s var(--ease),filter .6s}
-.row{display:flex;gap:clamp(14px,2.2vw,40px);align-items:flex-start;transform:translateY(-11vh)}
-.niche{position:relative;width:min(15.5vw,38vh*.61,250px);text-align:center;outline:none}
-.pic{position:relative;aspect-ratio:1000/1640;background:#0b0b0c;overflow:hidden;box-shadow:0 30px 60px -20px rgb(0 0 0 / .9)}
+.row{display:flex;gap:clamp(0px,.4vw,8px);align-items:flex-start;transform:translateY(-10vh)}
+.niche{position:relative;width:min(18.5vw,46vh*.684,300px);text-align:center;outline:none}
+/* each photo carries the lit rock around its niche; its edges dissolve into the cave behind */
+.pic{position:relative;aspect-ratio:1300/1900;overflow:hidden;-webkit-mask-image:linear-gradient(to right,transparent,#000 11%,#000 89%,transparent),linear-gradient(to bottom,transparent,#000 8%,#000 92%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 11%,#000 89%,transparent),linear-gradient(to bottom,transparent,#000 8%,#000 92%,transparent);mask-composite:intersect}
 .pic img{width:100%;height:100%;object-fit:cover;filter:brightness(.12) saturate(.6);transition:filter 1.4s var(--ease)}
 .lit .pic img{filter:brightness(.92) saturate(1)}
 .row.hovering .niche:not(.on) .pic img{filter:brightness(.42) saturate(.7)}
 .niche.on .pic img{filter:brightness(1.08) saturate(1.05);transition-duration:.45s}
-.ref{position:absolute;left:0;right:0;top:100%;aspect-ratio:1000/1640;transform:scaleY(-1);opacity:.2;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(to top,rgb(0 0 0 / .9),transparent 34%);mask-image:linear-gradient(to top,rgb(0 0 0 / .9),transparent 34%)}
+.ref{position:absolute;left:0;right:0;top:100%;aspect-ratio:1300/1900;transform:scaleY(-1);opacity:.2;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(to top,rgb(0 0 0 / .9),transparent 34%);mask-image:linear-gradient(to top,rgb(0 0 0 / .9),transparent 34%)}
 .ref img{width:100%;height:100%;object-fit:cover;filter:blur(1.5px) brightness(.8)}
-.niche .tag{position:absolute;left:50%;top:calc(100% + 14px);transform:translateX(-50%);white-space:nowrap;opacity:.62;transition:opacity .35s;z-index:2}
+.niche .tag{position:absolute;left:50%;top:calc(100% + 2px);transform:translateX(-50%);white-space:nowrap;opacity:.62;transition:opacity .35s;z-index:2}
 .tag span{display:block;font-family:"Cormorant Garamond",serif;font-size:20px;line-height:1.1}
 .tag small{font-size:12px;color:var(--soft)}
 .niche.on .tag,.niche:focus-visible .tag{opacity:1}
@@ -71,7 +72,7 @@ body.open .intro{opacity:0;transform:translateY(16px);pointer-events:none}
 .big canvas:active{cursor:grabbing}
 /* the niche photo zoomed onto the watch matches turntable frame 0 exactly (worked out from the two Blender cameras) */
 .big #bigNiche{transform-origin:0 0;transition:opacity .7s var(--ease),transform 1.15s cubic-bezier(.2,.55,.25,1)}
-.big.closeup #bigNiche{transform:translate(-44%,-63%) scale(1.88)}
+.big.closeup #bigNiche{transform:translate(-73.85%,-92.9%) scale(2.477)}
 .loupe{position:absolute;right:12px;top:12px;width:60px;height:60px;border-radius:50%;overflow:hidden;border:1px solid rgb(242 237 230 / .5);box-shadow:0 6px 18px rgb(0 0 0 / .5);z-index:2;transition:transform .25s var(--ease),border-color .25s}
 .big .loupe img{position:static;opacity:1;width:100%;height:100%;object-fit:cover;transform:scale(1.9);transform-origin:50% 46%;transition:none}
 .loupe:hover,.loupe:focus-visible{transform:scale(1.08);border-color:var(--ink)}
@@ -103,12 +104,11 @@ h2{font-size:clamp(44px,5vw,72px)}
   .gallery{display:block;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
   .gallery::-webkit-scrollbar{display:none}
   .cave{background:linear-gradient(rgb(6 6 7 / .35),rgb(6 6 7 / .6)),url(img/cave-phone.webp) center/cover no-repeat,#060607}
-  .row{display:grid;grid-template-columns:1fr 1fr;gap:24px 12px;padding:calc(env(safe-area-inset-top,0px) + 82px) 16px calc(env(safe-area-inset-bottom,0px) + 110px);transform:none;transform-origin:50% 82px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px 2px;padding:calc(env(safe-area-inset-top,0px) + 82px) 16px calc(env(safe-area-inset-bottom,0px) + 110px);transform:none;transform-origin:50% 82px}
   .niche{width:auto}
   .niche:last-child:nth-child(odd){grid-column:1 / -1;justify-self:center;width:calc(50% - 6px)}
-  .pic{box-shadow:0 16px 30px -14px #000}
   .ref{display:none}
-  .niche .tag{position:static;transform:none;margin-top:8px;opacity:1}
+  .niche .tag{position:static;transform:none;margin-top:-6px;opacity:1}
   .tag span{font-size:20px}
   .tag small{font-size:12px}
   .row.hovering .niche:not(.on) .pic img{filter:brightness(.92)}
@@ -209,7 +209,7 @@ const state = {sel:-1, bag:0};
 const row = $('row');
 row.innerHTML = WATCHES.map((w,i)=>`
   <button class="niche" data-i="${i}" aria-label="${w.name}, ${w.price}. Open details">
-    <div class="pic"><img src="${src(w,'niche')}" alt="${w.alt}" width="1000" height="1640"></div>
+    <div class="pic"><img src="${src(w,'niche')}" alt="${w.alt}" width="1300" height="1900"></div>
     <div class="ref" aria-hidden="true"><img src="${src(w,'niche')}" alt=""></div>
     <div class="tag"><span>${w.name}</span><small>N°0${i+1} · ${w.price}</small></div>
   </button>`).join('');

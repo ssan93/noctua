@@ -218,12 +218,46 @@ slab(NW, ND, 0.6, (0, ND / 2, NH + 0.3), niche_m)        # ceiling
 slab(0.6, ND, NH, (-NW / 2 - 0.3, ND / 2, NH / 2), niche_m)
 slab(0.6, ND, NH, (NW / 2 + 0.3, ND / 2, NH / 2), niche_m)
 slab(NW + 1, 0.6, NH + 1, (0, ND + 0.3, NH / 2), niche_m)  # back
-# front wall with opening (four pieces)
-F = 40
-slab(F, 1, F, (-(NW / 2 + F / 2), -0.5, NH / 2), wall_m)
-slab(F, 1, F, ((NW / 2 + F / 2), -0.5, NH / 2), wall_m)
-slab(NW, 1, F, (0, -0.5, NH + F / 2), wall_m)
-slab(NW, 1, F, (0, -0.5, -F / 2), wall_m)
+# front wall: the same cave rock as the page background, cut around the opening. A dense grid with the
+# opening removed, pushed toward the camera by layered noise; the push fades to zero at the opening's edge
+# so the niche walls still meet it.
+def cave_rock():
+    m = bpy.data.materials.new("cave"); m.use_nodes = True
+    t = m.node_tree; b = t.nodes["Principled BSDF"]; tc = t.nodes.new("ShaderNodeTexCoord")
+    n1 = t.nodes.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = 0.35; n1.inputs["Detail"].default_value = 12; n1.inputs["Roughness"].default_value = 0.62
+    n2 = t.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 3.2; n2.inputs["Detail"].default_value = 10
+    for n in (n1, n2): t.links.new(tc.outputs["Object"], n.inputs["Vector"])
+    cr = t.nodes.new("ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].color = (0.004, 0.004, 0.005, 1); cr.color_ramp.elements[0].position = 0.38
+    cr.color_ramp.elements[1].color = (0.05, 0.045, 0.045, 1); cr.color_ramp.elements[1].position = 0.7
+    t.links.new(n1.outputs["Fac"], cr.inputs["Fac"]); t.links.new(cr.outputs["Color"], b.inputs["Base Color"])
+    rr = t.nodes.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.35; rr.inputs["To Max"].default_value = 0.85
+    t.links.new(n2.outputs["Fac"], rr.inputs["Value"]); t.links.new(rr.outputs["Result"], b.inputs["Roughness"])
+    bp = t.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.8; bp.inputs["Distance"].default_value = 0.15
+    t.links.new(n2.outputs["Fac"], bp.inputs["Height"]); t.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+GX, GZ0, GZ1, STEP = 34.0, -16.0, 36.0, 0.22
+bm = bmesh.new(); nx, nz = int(2 * GX / STEP), int((GZ1 - GZ0) / STEP)
+verts = [[bm.verts.new((-GX + i * STEP, 0.0, GZ0 + k * STEP)) for k in range(nz + 1)] for i in range(nx + 1)]
+inside = lambda x, z: -NW / 2 < x < NW / 2 and 0 < z < NH
+for i in range(nx):
+    for k in range(nz):
+        cx, cz = -GX + (i + .5) * STEP, GZ0 + (k + .5) * STEP
+        if not inside(cx, cz): bm.faces.new((verts[i][k], verts[i + 1][k], verts[i + 1][k + 1], verts[i][k + 1]))
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+me = bpy.data.meshes.new("rock"); bm.to_mesh(me); bm.free()
+rock = bpy.data.objects.new("rock", me); bpy.context.collection.objects.link(rock)
+vg = rock.vertex_groups.new(name="push")
+for v in me.vertices:
+    x, z = v.co.x, v.co.z
+    dx = max(abs(x) - NW / 2, 0); dz = max(-z, z - NH, 0)
+    d = math.hypot(dx, dz)
+    w = min(1.0, max(0.0, (d - 0.05) / 1.4)); vg.add([v.index], w * w * (3 - 2 * w), "REPLACE")
+for name, size, strength in (("big", 14.0, -2.4), ("mid", 1.6, -0.55), ("fine", 0.35, -0.1)):
+    tex = bpy.data.textures.new("rock_" + name, "CLOUDS"); tex.noise_scale = size; tex.noise_basis = "VORONOI_F2" if name != "fine" else "BLENDER_ORIGINAL"
+    dm = rock.modifiers.new(name, "DISPLACE"); dm.texture = tex; dm.strength = strength; dm.direction = "Y"; dm.vertex_group = "push"; dm.mid_level = 0.0
+for pgon in me.polygons: pgon.use_smooth = True
+assign(rock, cave_rock())
 ped = slab(8.0, 7.0, 5.0, (0, ND * 0.52, 2.5), ped_m); bevel(ped, 0.12, 4)
 
 # light fixture + coloured edge strip (the niche's signature glow)
@@ -238,6 +272,11 @@ def light(kind, name, loc, rot, power, color, **kw):
     o = bpy.data.objects.new(name, ld); bpy.context.collection.objects.link(o)
     o.location = loc; o.rotation_euler = rot; return o
 
+# the niche's own glow spilling out of the opening onto the rock around it
+light("POINT", "spill", (0, -1.0, NH * 0.42), (0, 0, 0), 2200, lin(W["light"]), shadow_soft_size=5.0)
+light("POINT", "spill2", (NW / 2 + 0.6, -0.6, NH * 0.5), (0, 0, 0), 1200, lin(W["glow"]), shadow_soft_size=1.5)
+# the same grazing light from above as the cave background, so the rock reads the same way
+light("AREA", "graze", (0, -10, NH + 26), (math.radians(-14), 0, 0), 40000, (1.0, 0.86, 0.72), shape="RECTANGLE", size=70, size_y=4)
 spot = light("SPOT", "key", (0, ND * 0.45, NH - 0.5), (0, 0, 0), 9000, lin(W["light"]), spot_size=math.radians(62), spot_blend=0.75, shadow_soft_size=0.9)
 light("AREA", "glow", (NW / 2 - 0.6, 3.0, NH / 2), (0, math.radians(-90), 0), 900, lin(W["glow"]), shape="RECTANGLE", size=0.6, size_y=NH - 2)
 light("AREA", "softbox", (-30, -26, 22), (0, 0, 0), 1.4e4, (1, 0.97, 0.94), shape="RECTANGLE", size=18, size_y=30)
@@ -377,6 +416,17 @@ if args.export:
     sys.exit(0)
 
 print("S5", flush=True)
+# the studio lights are there for reflections on the watch: they must not light the cave rock
+lit = bpy.data.collections.new("lit_by_studio"); bpy.context.scene.collection.children.link(lit)
+for o in list(bpy.context.scene.objects):
+    if o.type == "MESH" and o.name != "rock" or o.type == "FONT": lit.objects.link(o)
+for name in ("softbox", "rim", "top"):
+    try: bpy.data.objects[name].light_linking.receiver_collection = lit
+    except Exception as e: print("light linking unavailable:", e)
+rockonly = bpy.data.collections.new("rock_only"); bpy.context.scene.collection.children.link(rockonly)
+rockonly.objects.link(bpy.data.objects["rock"])
+for name in ("spill", "spill2", "graze"):
+    bpy.data.objects[name].light_linking.receiver_collection = rockonly
 for name in ("softbox", "rim", "top"):
     c = bpy.data.objects[name].constraints.new("TRACK_TO"); c.target = wroot; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
 # ---------- camera ----------
@@ -385,8 +435,8 @@ tgt = bpy.data.objects.new("tgt", None); bpy.context.collection.objects.link(tgt
 tc = cam.constraints.new("TRACK_TO"); tc.target = tgt; tc.track_axis = "TRACK_NEGATIVE_Z"; tc.up_axis = "UP_Y"
 cam_d.dof.use_dof = True; cam_d.dof.focus_object = wroot
 if args.shot == "niche":
-    scn.render.resolution_x, scn.render.resolution_y = 1000, 1640
-    cam_d.lens = 50; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
+    scn.render.resolution_x, scn.render.resolution_y = 1300, 1900
+    cam_d.lens = 38; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
     cam.location = (0, -41, 10.4); tgt.location = (0, 0, 10.0)
     cam_d.dof.aperture_fstop = 0.9
 elif args.shot == "turn":
