@@ -406,7 +406,15 @@ const three = (() => {
     big.classList.add('loading'); say('Loading the 3D watch…');
     try {
       ctx = ctx || await (booting = booting || boot());
-      if (!models[w.id]) models[w.id] = await new Promise((res, rej) => ctx.loader.load(`3d/${w.id}.glb`, g => res(ctx.prepare(g.scene, w)), undefined, rej));
+      if (!models[w.id]) models[w.id] = await new Promise((res, rej) => {
+        const done = g => res(ctx.prepare(g.scene, w));
+        // hosts that do not serve .glb get a base64 text copy instead
+        ctx.loader.load(`3d/${w.id}.glb`, done, undefined, async () => {
+          try { const t = await (await fetch(`3d/${w.id}.glb.txt`)).text();
+            const bin = Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0)); ctx.loader.parse(bin.buffer, '', done, rej); }
+          catch (e) { rej(e); }
+        });
+      });
       if (WATCHES[state.sel] !== w || big.dataset.view !== 'three') return;
       if (current) ctx.scene.remove(current);
       current = models[w.id]; ctx.scene.add(current);
