@@ -10,7 +10,7 @@
    COLOUR near-black stone, warm white ink, each watch's own light colour
    TYPE Cormorant Garamond (display, roman) + Manrope (UI)
    LAYOUT laptop: five niches in a row over their reflections, title bottom-left; detail: niche right, text left.
-          phone: one watch per screen, swipe sideways; detail: niche top, text below */
+          phone: all five, then a zoom into two columns; detail: niche top, text below */
 :root{color-scheme:dark;--bg:#060607;--ink:#f2ede6;--soft:#c2bbb1;--line:rgb(242 237 230 / .16);--accent:#e0a45a;--ease:cubic-bezier(.22,.8,.2,1)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -92,23 +92,22 @@ h2{font-size:clamp(44px,5vw,72px)}
 .veil{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;transition:opacity .9s .1s;font-family:"Cormorant Garamond",serif;letter-spacing:.32em;font-size:20px}
 .veil.gone{opacity:0;pointer-events:none}
 
-/* phone: one watch per screen */
+/* phone: two columns; on arrival you see all five, then it zooms in to the grid */
 @media (max-width:760px),(max-aspect-ratio:4/5){
-  .gallery{display:block}
-  .row{transform:none;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-  .row::-webkit-scrollbar{display:none}
-  .niche{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:calc(env(safe-area-inset-top,0px) + 76px)}
-  .pic{height:min(calc(100svh - 236px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)),(100vw - 32px)*1.64);aspect-ratio:1000/1640;width:auto;box-shadow:0 20px 40px -18px #000}
+  .gallery{display:block;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .gallery::-webkit-scrollbar{display:none}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:24px 12px;padding:calc(env(safe-area-inset-top,0px) + 82px) 16px calc(env(safe-area-inset-bottom,0px) + 110px);transform:none;transform-origin:50% 82px}
+  .niche{width:auto}
+  .niche:last-child:nth-child(odd){grid-column:1 / -1;justify-self:center;width:calc(50% - 6px)}
+  .pic{box-shadow:0 16px 30px -14px #000}
   .ref{display:none}
-  .niche .tag{position:static;transform:none;margin-top:10px;opacity:1}
-  .tag span{font-size:26px}
-  .tag small{font-size:13px}
+  .niche .tag{position:static;transform:none;margin-top:8px;opacity:1}
+  .tag span{font-size:20px}
+  .tag small{font-size:12px}
   .row.hovering .niche:not(.on) .pic img{filter:brightness(.92)}
-  .floor{display:none}
-  .dots{display:flex;gap:8px;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 62px);z-index:3}
-  .dots i{width:6px;height:6px;border-radius:99px;background:var(--soft);opacity:.35;transition:width .3s,opacity .3s}
-  .dots i.on{width:20px;opacity:1;background:var(--accent)}
-  .intro{right:16px;max-width:none;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);text-align:center}
+  .floor{display:block;height:110px;z-index:2;background:linear-gradient(to bottom,transparent,rgb(6 6 7 / .85) 45%,#060607)}
+  .dots{display:none}
+  .intro{right:16px;max-width:none;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;pointer-events:none}
   h1{font-size:24px}
   .intro .lede,.intro .rule{display:none}
   .intro .kicker{display:none}
@@ -213,6 +212,11 @@ const dots = [...$('dots').children];
 /* lights come on one by one */
 let revealed = false;
 const reveal = () => { if (revealed) return; revealed = true; $('veil').classList.add('gone');
+  /* phone: hold the whole collection in view while the lights come on, then zoom in to two columns */
+  if (phone() && !reduce && !location.hash && row.animate){
+    const s = Math.min(1, (innerHeight - 82 - 96) / (row.scrollHeight - 82 - 96));
+    if (s < .97) row.animate([{transform:`scale(${s})`}, {transform:`scale(${s})`, offset:.55}, {transform:'none'}], {duration:3600, easing:'cubic-bezier(.65,0,.2,1)'});
+  }
   niches.forEach((n,i)=>setTimeout(()=>n.classList.add('lit'), reduce ? 0 : 500 + i*240)); };
 const firstImg = niches[0].querySelector('img');
 if (firstImg.complete) setTimeout(reveal, 200); else firstImg.addEventListener('load', reveal, {once:true});
@@ -266,7 +270,6 @@ function zoomTransform(i){
 }
 function zoomIn(i, done){
   if (reduce || !gallery.animate){ gallery.classList.add('away'); done(); return; }
-  if (phone()) row.scrollTo({left: i*row.clientWidth});
   niches.forEach((n,k)=>n.classList.toggle('target', k===i)); gallery.classList.add('zooming');
   const tf = zoomTransform(i);
   zoomAnim = gallery.animate([{transform:'none'}, {transform:tf}], {duration:950, easing:'cubic-bezier(.65,0,.2,1)', fill:'forwards'});
@@ -276,8 +279,8 @@ function zoomOut(i){
   gallery.classList.remove('away');
   if (reduce || !gallery.animate || i < 0){ if (zoomAnim) zoomAnim.cancel(); gallery.classList.remove('zooming'); return; }
   niches.forEach((n,k)=>n.classList.toggle('target', k===i)); gallery.classList.add('zooming');
-  if (phone()) row.scrollTo({left: i*row.clientWidth});
   if (zoomAnim) zoomAnim.cancel();
+  if (phone()) niches[i].scrollIntoView({block:'nearest'});
   const tf = zoomTransform(i);
   zoomAnim = gallery.animate([{transform:tf}, {transform:'none'}], {duration:850, easing:'cubic-bezier(.4,0,.2,1)'});
   zoomAnim.onfinish = () => { gallery.classList.remove('zooming'); zoomAnim = null; };
