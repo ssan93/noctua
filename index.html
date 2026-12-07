@@ -94,6 +94,32 @@ h2{font-size:clamp(44px,5vw,72px)}
 .pager button:hover,.pager button:focus-visible{border-color:var(--ink);color:var(--ink)}
 .pager .back{padding:0 16px;margin-right:auto}
 .count{font-variant-numeric:tabular-nums;padding:0 6px}
+/* bag: a drawer from the right */
+.scrim{position:fixed;inset:0;z-index:39;background:rgb(0 0 0 / .55);opacity:0;pointer-events:none;transition:opacity .4s}
+body.bagopen .scrim{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(420px,100vw);display:flex;flex-direction:column;background:rgb(11 11 12 / .97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-left:1px solid var(--line);transform:translateX(102%);transition:transform .55s var(--ease);padding:calc(env(safe-area-inset-top,0px) + 22px) max(22px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 22px) 22px}
+body.bagopen .drawer{transform:none}
+.drawer header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.drawer h3{font-family:"Cormorant Garamond",serif;font-weight:400;font-size:30px;margin:0}
+.x{width:44px;height:44px;border-radius:99px;border:1px solid var(--line);font-size:20px;line-height:1}
+.x:hover,.x:focus-visible{border-color:var(--ink)}
+.items{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+.items li{display:grid;grid-template-columns:64px 1fr auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.items img{width:64px;height:84px;object-fit:cover;object-position:50% 52%;transform:scale(1);border-radius:2px}
+.items .nm{font-family:"Cormorant Garamond",serif;font-size:22px;line-height:1.1}
+.items .meta{font-size:12px;color:var(--soft)}
+.qty{display:flex;align-items:center;gap:4px;margin-top:6px}
+.qty button{width:30px;height:30px;border-radius:99px;border:1px solid var(--line);font-size:15px}
+.qty button:hover,.qty button:focus-visible{border-color:var(--ink)}
+.qty span{min-width:22px;text-align:center;font-variant-numeric:tabular-nums;font-size:13px}
+.rm{font-size:12px;color:var(--soft);text-decoration:underline;text-underline-offset:3px;margin-left:8px}
+.items .lp{font-family:"Cormorant Garamond",serif;font-size:20px;white-space:nowrap;align-self:start}
+.empty{color:var(--soft);margin:8px 0 0;flex:1}
+.drawer footer{border-top:1px solid var(--line);padding-top:16px}
+.sub{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.sub span:last-child{font-family:"Cormorant Garamond",serif;font-size:28px;white-space:nowrap}
+.drawer .add{width:100%}
+.note{font-size:13px;color:var(--soft);margin:12px 0 0}
 .veil{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;transition:opacity .9s .1s;font-family:"Cormorant Garamond",serif;letter-spacing:.32em;font-size:20px}
 .veil.gone{opacity:0;pointer-events:none}
 
@@ -174,6 +200,17 @@ h2{font-size:clamp(44px,5vw,72px)}
   </div>
 </section>
 
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-labelledby="bagTitle" aria-hidden="true">
+  <header><h3 id="bagTitle">Your bag</h3><button class="x" id="bagClose" aria-label="Close the bag">×</button></header>
+  <ul class="items" id="bagList"></ul>
+  <p class="empty" id="bagEmpty">Your bag is empty. Each watch is waiting in its niche.</p>
+  <footer id="bagFoot">
+    <div class="sub"><span>Subtotal</span><span id="bagSub"></span></div>
+    <button class="add" id="checkout">Checkout</button>
+    <p class="note" id="bagNote" hidden>Noctua is a concept site, so there is nothing to pay. Thank you for looking.</p>
+  </footer>
+</aside>
 <p class="credit">Concept site by 7web Consulting. Noctua is a fictional brand.</p>
 <div class="veil" id="veil">NOCTUA</div>
 
@@ -324,7 +361,41 @@ addEventListener('hashchange', fromHash);
 $('dBack').onclick = () => open(-1); $('toCollection').onclick = () => open(-1);
 $('home').onclick = e => { e.preventDefault(); open(-1); };
 $('dPrev').onclick = () => open((state.sel+N-1)%N); $('dNext').onclick = () => open((state.sel+1)%N);
-$('dAdd').onclick = () => { state.bag++; $('bagN').textContent = state.bag; $('dAdd').textContent = 'Added'; };
+/* bag: kept in this browser only; a concept shop, so checkout explains there is nothing to pay */
+const euro = n => '€ ' + n.toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+const priceOf = w => +w.price.replace(/[^0-9]/g, '');
+let bag = {};
+try { bag = JSON.parse(localStorage.getItem('noctua-bag') || '{}') || {}; } catch (e) { bag = {}; }
+const saveBag = () => { try { localStorage.setItem('noctua-bag', JSON.stringify(bag)); } catch (e) {} };
+function renderBag(){
+  const ids = WATCHES.filter(w => bag[w.id] > 0);
+  const count = ids.reduce((n,w) => n + bag[w.id], 0), total = ids.reduce((n,w) => n + bag[w.id]*priceOf(w), 0);
+  $('bagN').textContent = count;
+  $('bagEmpty').hidden = count > 0; $('bagFoot').hidden = count === 0;
+  $('bagSub').textContent = euro(total);
+  const list = $('bagList'); list.innerHTML = '';
+  ids.forEach(w => {
+    const li = document.createElement('li');
+    li.innerHTML = `<img alt=""><div><div class="nm"></div><div class="meta"></div><div class="qty"><button data-d="-1" aria-label="One less">−</button><span></span><button data-d="1" aria-label="One more">+</button><button class="rm">Remove</button></div></div><div class="lp"></div>`;
+    li.querySelector('img').src = src(w,'macro');
+    li.querySelector('.nm').textContent = w.name;
+    li.querySelector('.meta').textContent = w.specs[0][1];
+    li.querySelector('.qty span').textContent = bag[w.id];
+    li.querySelector('.lp').textContent = euro(bag[w.id]*priceOf(w));
+    li.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { bag[w.id] = Math.max(0, bag[w.id] + +b.dataset.d); if (!bag[w.id]) delete bag[w.id]; saveBag(); renderBag(); });
+    li.querySelector('.rm').onclick = () => { delete bag[w.id]; saveBag(); renderBag(); };
+    list.append(li);
+  });
+  $('bagNote').hidden = true;
+}
+let lastFocus = null;
+function openBag(){ lastFocus = document.activeElement; renderBag(); body.classList.add('bagopen'); $('drawer').setAttribute('aria-hidden','false'); $('bagClose').focus(); }
+function closeBag(){ body.classList.remove('bagopen'); $('drawer').setAttribute('aria-hidden','true'); if (lastFocus) lastFocus.focus({preventScroll:true}); }
+$('bagBtn').onclick = openBag; $('bagClose').onclick = closeBag; $('scrim').onclick = closeBag;
+$('checkout').onclick = () => { $('bagNote').hidden = false; };
+$('dAdd').onclick = () => { const w = WATCHES[state.sel]; bag[w.id] = (bag[w.id] || 0) + 1; saveBag(); $('dAdd').textContent = 'Added'; openBag(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('bagopen')){ e.stopImmediatePropagation(); closeBag(); } }, true);
+renderBag();
 addEventListener('keydown', e => { if (state.sel < 0) return;
   if (e.key === 'Escape') open(-1); if (e.key === 'ArrowRight') open((state.sel+1)%N); if (e.key === 'ArrowLeft') open((state.sel+N-1)%N); });
 
