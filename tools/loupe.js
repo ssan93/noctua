@@ -7,7 +7,7 @@ const puppeteer = require('puppeteer-core');
   for (const [n,w,h] of [['desk',1440,900],['phone',390,780]]) {
     const p = await b.newPage(); await p.setViewport({width:w,height:h,isMobile:w<500,hasTouch:w<500});
     p.on('pageerror', e=>errs.push(e.message));
-    await p.goto(base+'#maree', {waitUntil:'networkidle0'}); await wait(3000); await p.screenshot({path:`${out}/${n}1.png`});
+    await p.goto(base+'#opera', {waitUntil:'networkidle0'}); await wait(3000); await p.screenshot({path:`${out}/${n}1.png`});
     await p.click('#loupe'); await wait(1200); await p.screenshot({path:`${out}/${n}2.png`});
     await p.click('#loupe'); await wait(1500); await p.screenshot({path:`${out}/${n}3.png`}); await p.close();
   }

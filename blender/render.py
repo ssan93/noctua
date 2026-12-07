@@ -440,11 +440,11 @@ if args.shot == "niche":
     cam.location = (0, -41, 10.4); tgt.location = (0, 0, 10.0)
     cam_d.dof.aperture_fstop = 0.9
 elif args.shot == "turn":
-    scn.render.resolution_x, scn.render.resolution_y = 1000, 1640
-    cam_d.lens = 92; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
-    wc = wroot.location
-    cam.location = (0, -40, wc.z + 1.6); tgt.location = (0, wc.y, wc.z - 0.9)
-    cam_d.dof.aperture_fstop = 0.6
+    # the gallery camera exactly, so the watch turns inside the whole niche and its rock (frame 0 = the gallery photo)
+    scn.render.resolution_x, scn.render.resolution_y = 1300, 1900
+    cam_d.lens = 38; cam_d.sensor_fit = "VERTICAL"; cam_d.sensor_height = 24
+    cam.location = (0, -41, 10.4); tgt.location = (0, 0, 10.0)
+    cam_d.dof.aperture_fstop = 0.9
     scn.render.use_persistent_data = True
 else:
     scn.render.resolution_x, scn.render.resolution_y = 1400, 1400
