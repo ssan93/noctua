@@ -340,7 +340,7 @@ const three = (() => {
   const frameUrl = (id, k) => `img/spin/${id}/${String(k).padStart(2,'0')}.webp`;
   const CLOSE = {x:.32, y:.3753, w:.36, h:.4037};      // where the close-up frame sits inside the wide frame
   const closeCache = {}, fc = document.createElement('canvas'), fx = fc.getContext('2d');
-  let cur = null;
+  let cur = null, fsrc = null;
   function loadClose(id){
     return closeCache[id] || (closeCache[id] = Array.from({length:FRAMES}, (_, k) => { const im = new Image(); im.decoding = 'async'; im.src = `img/turn/${id}/${String(k).padStart(2,'0')}.webp`; return im; }));
   }
@@ -375,7 +375,9 @@ const three = (() => {
   function draw(){
     const k0 = ((Math.round(fv)%FRAMES)+FRAMES)%FRAMES;   // one sharp photo per position, never a blend
     const a = ok(imgs[k0]) ? imgs[k0] : near(k0); if (!a) return false;
-    const b = base(a); clampView(b);
+    const b = base(a);
+    if (!isFinite(tx) || !isFinite(ty) || !isFinite(sc)){ sc = 1; tx = ty = 0; }   /* never let a bad value freeze the view */
+    clampView(b);
     cx.imageSmoothingQuality = 'high'; cx.globalAlpha = 1;
     cx.drawImage(a, tx, ty, b.dw*sc, b.dh*sc);
     /* zooming in hands over to the close-up turntable: the same 36 angles shot with a longer lens. Its frame sits
@@ -384,13 +386,15 @@ const three = (() => {
       const close = loadClose(cur)[k0];
       if (ok(close)){
         const cw = CLOSE.w*b.dw*sc, ch = CLOSE.h*b.dh*sc, x = tx + CLOSE.x*b.dw*sc, y = ty + CLOSE.y*b.dh*sc;
-        const W = Math.ceil(cw), H = Math.ceil(ch);
-        if (fc.width !== W || fc.height !== H){ fc.width = W; fc.height = H; }
-        fx.globalCompositeOperation = 'source-over'; fx.clearRect(0,0,W,H); fx.drawImage(close, 0, 0, W, H);
-        fx.globalCompositeOperation = 'destination-in';
-        const g = fx.createRadialGradient(W/2, H*.52, Math.min(W,H)*.3, W/2, H*.52, Math.max(W,H)*.62);
-        g.addColorStop(0,'#000'); g.addColorStop(1,'rgba(0,0,0,0)'); fx.fillStyle = g; fx.fillRect(0,0,W,H);
-        cx.globalAlpha = Math.min(1, (sc - 1.2) / .8); cx.drawImage(fc, x, y); cx.globalAlpha = 1;
+        if (close !== fsrc){   /* soften its edges once per angle, at a fixed size; zooming only rescales it */
+          const W = fc.width = 760, H = fc.height = 1246;
+          fx.globalCompositeOperation = 'source-over'; fx.clearRect(0,0,W,H); fx.drawImage(close, 0, 0, W, H);
+          fx.globalCompositeOperation = 'destination-in';
+          const g = fx.createRadialGradient(W/2, H*.52, W*.3, W/2, H*.52, H*.62);
+          g.addColorStop(0,'#000'); g.addColorStop(1,'rgba(0,0,0,0)'); fx.fillStyle = g; fx.fillRect(0,0,W,H);
+          fsrc = close;
+        }
+        cx.globalAlpha = Math.min(1, (sc - 1.2) / .8); cx.drawImage(fc, x, y, cw, ch); cx.globalAlpha = 1;
       }
     }
     return true;
@@ -414,7 +418,8 @@ const three = (() => {
     const now = performance.now(), [x,y] = local(e);
     if (now - lastTap < 300 && pts.size === 1){ zoomAt(sc > 1.02 ? 1/sc : 2.8, x, y); lastTap = 0; return; }
     lastTap = now;
-    drag = {x, y, t:now, d: pts.size === 2 ? dist() : 0}; vel = 0;
+    drag = {x, y, t:now, d:0}; vel = 0;
+    if (pts.size === 2){ const [a,b] = [...pts.values()]; drag.d = dist(); drag.mx = (a[0]+b[0])/2; drag.my = (a[1]+b[1])/2; }   /* a pinch starts from where the fingers are */
   });
   const dist = () => { const [a,b] = [...pts.values()]; return Math.hypot(a[0]-b[0], a[1]-b[1]); };
   cv.addEventListener('pointermove', e => {
@@ -422,7 +427,7 @@ const three = (() => {
     pts.set(e.pointerId, local(e));
     if (pts.size === 2){
       const [a,b] = [...pts.values()], d = dist(), mx = (a[0]+b[0])/2, my = (a[1]+b[1])/2, dpr = Math.min(devicePixelRatio||1,2);
-      if (drag.d){ zoomAt(d/drag.d, mx, my); tx += (mx - drag.mx)*dpr; ty += (my - drag.my)*dpr; }   /* pinch zooms, and moving both fingers moves the view */
+      if (drag.d && drag.mx !== undefined){ zoomAt(d/drag.d, mx, my); tx += (mx - drag.mx)*dpr; ty += (my - drag.my)*dpr; }   /* pinch zooms, and moving both fingers moves the view */
       drag.d = d; drag.mx = mx; drag.my = my; return;
     }
     const [x,y] = local(e), dx = x - drag.x, dy = y - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
@@ -430,8 +435,9 @@ const three = (() => {
     const step = dx * FRAMES / (cv.clientWidth * 1.15 * Math.sqrt(sc)); fv += step; vel = step / dt * 16;
     drag.x = x; drag.y = y; drag.t = e.timeStamp;
   });
-  const up = e => { pts.delete(e.pointerId); if (pts.size === 0) drag = null; else if (drag) drag.d = 0; };
+  const up = e => { pts.delete(e.pointerId); if (pts.size === 0) drag = null; else if (drag){ drag.d = 0; drag.mx = undefined; const [p] = [...pts.values()]; drag.x = p[0]; drag.y = p[1]; } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  ['gesturestart','gesturechange','gestureend'].forEach(t => cv.addEventListener(t, e => e.preventDefault()));   /* iPhone Safari: the pinch belongs to the watch, not the page */
   cv.addEventListener('wheel', e => { e.preventDefault(); touch(); const [x,y] = local(e); zoomAt(Math.exp(-e.deltaY * .0016), x, y); }, {passive:false});
   return {
     show(w){
